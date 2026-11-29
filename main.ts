@@ -10,7 +10,7 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -34,6 +34,20 @@ cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 if (existsSync(join(here, 'screenshots'))) {
   cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
 }
+// The grader's repository is read-only, so cpSync hands /output read-only
+// copies; make them writable, so nothing downstream trips on a read-only
+// file it needs to overwrite. Contents are untouched, so the dossier the
+// gate rebuilds from /output is byte for byte the same.
+const makeWritable = (dir: string): void => {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) makeWritable(p);
+    else chmodSync(p, 0o644);
+  }
+  chmodSync(dir, 0o755);
+};
+makeWritable(join(out, 'game'));
+if (existsSync(join(out, 'screenshots'))) makeWritable(join(out, 'screenshots'));
 writeFileSync(join(out, 'dossier.json'), buildDossier(out, DOSSIER_CAPS));
 
 // Say what was handed in, so a local run shows the entry is complete: the
